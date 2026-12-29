@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Network Wars</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="A turn-based strategy game on a network of 30 nodes, against four deterministic bots.">
+  <meta name="theme-color" content="#0b1016">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Network Wars">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./src/ui.js"></script>
+</head>
+<body>
+  <header>
+    <div id="counts" role="group" aria-label="Nodes held by each faction"></div>
+  </header>
+  <main><svg id="board" viewBox="0 0 600 700" role="group" aria-label="Network"></svg></main>
+  <p id="status" role="status"></p>
+  <footer>
+    <button id="menu-button" type="button">Menu</button>
+    <button id="replay-button" type="button">Replay</button>
+    <button id="end-button" type="button" class="primary">End turn</button>
+  </footer>
+
+  <dialog id="menu" aria-labelledby="menu-title">
+    <h2 id="menu-title">Network Wars</h2>
+    <p id="stats"></p>
+    <button id="help-button" type="button">How to play</button>
+    <button id="share-button" type="button">Share this board</button>
+    <button id="install-button" type="button" hidden>Install app</button>
+    <button id="new-button" type="button">New game</button>
+    <button class="close primary" type="button">Resume</button>
+  </dialog>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title" tabindex="-1" autofocus>How to play</h2>
+    <p>You are <b class="red">red</b> and you move first. Hold <b>24 of the 30 nodes</b> to win. You lose if a bot gets there first, or if you have no nodes left.</p>
+    <p><b>Attack.</b> Tap one of your nodes, then tap a linked enemy node. You can also drag between them. You need at least 2 armies, and you can attack as often as you like.</p>
+    <p><b>Battle.</b> Coin flips remove one army at a time until the defender has none or the attacker has one. If you win, one army stays behind and the rest move in. If you lose, one army remains.</p>
+    <p><b>Reinforcements.</b> When you end your turn, you get one army for each node in your largest connected group. They are spread evenly over the nodes in that group that touch an enemy, so a short border grows faster.</p>
+    <p><b>Bots.</b> All four bots follow one fixed rule. Each of their nodes, strongest first, attacks its weakest neighbour if that neighbour is strictly weaker. After a capture, the army that moved attacks again. The bots treat you and each other the same, so leave them better targets than yourself.</p>
+    <p id="install-help"></p>
+    <button class="close primary" type="button">Play</button>
+  </dialog>
+
+  <dialog id="result" aria-labelledby="result-title">
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <button id="next-button" type="button" class="primary">New game</button>
+    <button id="retry-button" type="button">Same board again</button>
+    <button class="close" type="button">Look at the board</button>
+  </dialog>
+
+  <dialog id="confirm">
+    <p id="confirm-text"></p>
+    <button id="confirm-yes" type="button" class="primary">Surrender</button>
+    <button class="close" type="button">Keep playing</button>
+  </dialog>
+</body>
+</html>
