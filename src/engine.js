@@ -10,6 +10,9 @@ export const NODES_PER_FACTION = 6;
 export const NODE_COUNT = FACTIONS.length * NODES_PER_FACTION;
 export const ARMIES_PER_FACTION = 20;
 export const NODES_TO_WIN = 24;
+// A faction fears a neighbour only if the neighbour has more than this many
+// times its own armies.
+export const THREAT_FACTOR = 1.25;
 
 // ---------------------------------------------------------------- randomness
 
@@ -171,7 +174,72 @@ export function newGame(seed) {
     placed = placeArmies(linksFor(cells), random);
   }
   const streams = Array.from({ length: FACTIONS.length + 1 }, () => Math.floor(random() * 4294967296));
-  return { seed, cells, ...placed, streams, round: 1, winner: null, lost: false };
+  const state = { seed, cells, ...placed, streams, round: 1, winner: null, lost: false };
+  settleAlliances(state, linksFor(cells));
+  return state;
+}
+
+// ---------------------------------------------------------------- alliances
+
+// A state holds these alliance fields. All of them are fixed at the start of a
+// round, except where noted.
+//   threat[f]     The strongest neighbour of f, by total armies, if it exceeds
+//                 f's own total by THREAT_FACTOR. Otherwise null.
+//   bonds[f][g]   True if f and g are neighbours and have the same threat.
+//   allies[f][g]  True if f and g are allied. The human can accept an offer
+//                 during a round, which sets this at once.
+//   notice[g]     True if the human's alliance with g ends after this round.
+//   closed[g]     True if g offers the human no alliance in this round, because
+//                 the human attacked g or has just broken an alliance with g.
+
+const grid = (value) => FACTIONS.map((_, f) => FACTIONS.map((_, g) => value(f, g)));
+
+export const isAllied = (state, f, g) => state.allies[f][g];
+export const isHostile = (state, f, g) => f !== g && !isAllied(state, f, g);
+export const hasOffer = (state, bot) =>
+  !isOver(state) && state.bonds[HUMAN][bot] && !isAllied(state, HUMAN, bot) && !state.closed[bot];
+
+// Starts a round. Two neighbouring factions with the same threat are allied,
+// and every other alliance ends. Bots always agree. The human's alliances
+// continue under the same rule, but a new one needs the human's acceptance.
+//
+// A faction without a threat has no ally. That always includes the strongest
+// faction, so universal peace is impossible.
+export function settleAlliances(state, links) {
+  const strength = FACTIONS.map(() => 0);
+  const neighbours = FACTIONS.map(() => new Set());
+  state.owner.forEach((f, node) => {
+    strength[f] += state.army[node];
+    for (const n of links[node]) if (state.owner[n] !== f) neighbours[f].add(state.owner[n]);
+  });
+  // The earlier faction in turn order wins a tie.
+  state.threat = neighbours.map((set, own) => {
+    const strongest = [...set].sort((f, g) => strength[g] - strength[f] || f - g)[0];
+    return strength[strongest] > THREAT_FACTOR * strength[own] ? strongest : null;
+  });
+  state.bonds = grid((f, g) => neighbours[f].has(g) && state.threat[f] !== null && state.threat[f] === state.threat[g]);
+
+  const before = state.allies ?? grid(() => false);
+  const notice = state.notice ?? FACTIONS.map(() => false);
+  state.allies = grid((f, g) => {
+    if (f !== HUMAN && g !== HUMAN) return state.bonds[f][g];
+    return state.bonds[f][g] && before[f][g] && !notice[f] && !notice[g];
+  });
+  state.closed = notice;
+  state.notice = FACTIONS.map(() => false);
+}
+
+export function acceptOffer(state, bot) {
+  if (!hasOffer(state, bot)) throw new Error(`${FACTIONS[bot]} does not offer an alliance`);
+  state.allies[HUMAN][bot] = true;
+  state.allies[bot][HUMAN] = true;
+}
+
+// Gives or withdraws notice. The alliance protects both sides until the round
+// ends, so the human cannot break it and attack in the same turn.
+export function setNotice(state, bot, value) {
+  if (isOver(state) || !isAllied(state, HUMAN, bot)) throw new Error(`${FACTIONS[bot]} is not your ally`);
+  state.notice[bot] = value;
 }
 
 // -------------------------------------------------------------------- rules
@@ -188,7 +256,7 @@ export function canAttack(state, links, from, to) {
   return (
     !isOver(state) &&
     state.army[from] > 1 &&
-    state.owner[from] !== state.owner[to] &&
+    isHostile(state, state.owner[from], state.owner[to]) &&
     links[from].includes(to)
   );
 }
@@ -206,6 +274,7 @@ export function attack(state, links, from, to) {
   if (!canAttack(state, links, from, to)) throw new Error(`Illegal attack from ${from} to ${to}`);
   const attacker = state.owner[from];
   const defender = state.owner[to];
+  if (attacker === HUMAN) state.closed[defender] = true;
   const hits = (faction) => nextRandom(state.streams, faction) < 0.5;
   const steps = [];
   let a = state.army[from];
@@ -235,18 +304,30 @@ export function attack(state, links, from, to) {
   return { type: 'attack', faction: attacker, defender, from, to, steps, captured, left: state.army[to] };
 }
 
+const ownGroups = (state, links, faction) => connectedGroups(links, (n) => state.owner[n] === faction);
+
+// Returns the nodes of a group that are linked to a hostile node.
+const frontierOf = (state, links, group) =>
+  group.filter((node) => links[node].some((n) => isHostile(state, state.owner[node], state.owner[n])));
+
+// Returns true if reinforcements would be lost because the faction's largest
+// group touches only allies.
+export function isEnclosed(state, links, faction) {
+  const groups = ownGroups(state, links, faction);
+  const size = Math.max(...groups.map((g) => g.length));
+  return groups.filter((g) => g.length === size).every((g) => !frontierOf(state, links, g).length);
+}
+
 // Adds armies equal to the size of the faction's largest connected group. The
-// armies are spread evenly over the nodes of that group that border an enemy.
+// armies are spread evenly over the frontier of that group. Links to allies are
+// not frontier, so a group that touches only allies gets nothing.
 export function reinforce(state, links, faction) {
   const random = () => nextRandom(state.streams, SHUFFLE_STREAM);
-  const groups = shuffled(connectedGroups(links, (n) => state.owner[n] === faction), random);
+  const groups = shuffled(ownGroups(state, links, faction), random);
   groups.sort((x, y) => y.length - x.length);
   const added = {};
   if (groups.length) {
-    const border = shuffled(
-      groups[0].filter((node) => links[node].some((n) => state.owner[n] !== faction)),
-      random,
-    );
+    const border = shuffled(frontierOf(state, links, groups[0]), random);
     for (let i = 0; border.length && i < groups[0].length; i++) {
       const node = border[i % border.length];
       state.army[node]++;
@@ -256,11 +337,11 @@ export function reinforce(state, links, faction) {
   return { type: 'reinforce', faction, added };
 }
 
-// Returns the weakest linked enemy. The first link wins a tie.
+// Returns the weakest linked hostile node, or null. The first link wins a tie.
 export function weakestEnemy(state, links, node) {
   let best = null;
   for (const n of links[node]) {
-    if (state.owner[n] === state.owner[node]) continue;
+    if (!isHostile(state, state.owner[node], state.owner[n])) continue;
     if (best === null || state.army[n] < state.army[best]) best = n;
   }
   return best;
@@ -291,8 +372,9 @@ export function botAttacks(state, links, faction) {
   return events;
 }
 
-// Ends the human turn: reinforces the human, then plays all four bots. Returns
-// every event in order so that the UI can animate them.
+// Ends the human turn: reinforces the human, plays all four bots, and settles
+// the alliances of the next round. Returns every attack and reinforcement in
+// order so that the UI can animate them.
 export function endTurn(state, links) {
   if (isOver(state)) throw new Error('The game is over');
   const events = [reinforce(state, links, HUMAN)];
@@ -303,5 +385,6 @@ export function endTurn(state, links) {
     events.push(reinforce(state, links, faction));
   }
   state.round++;
+  settleAlliances(state, links);
   return events;
 }

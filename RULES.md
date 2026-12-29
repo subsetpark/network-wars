@@ -1,5 +1,7 @@
 # Rules and sources
 
+This game is the original *Network Wars* plus one new mechanism, alliances. The Alliances section describes the new mechanism, which has no source in the original.
+
 This file records each rule that `src/engine.js` implements and where the rule comes from.
 
 ## Sources
@@ -32,6 +34,23 @@ The official site, networkwars.com, no longer hosts the game's instructions.
 4. The bot does not visit a node twice, so it ignores chances that appear later in the turn.
 
 Lantz describes the "weakest strictly weaker neighbour" rule. The strongest-first order and the chain come from the Decompilation.
+
+In this game, "enemy" in rule 2 excludes allies.
+
+## Alliances
+
+1. At the start of each round, every faction finds its neighbouring faction with the most armies in total. That neighbour is the faction's **threat** if it has more than 1.25 times the faction's own armies. Otherwise the faction has no threat. If two neighbours tie, the one that is earlier in turn order counts.
+2. Two neighbouring factions with the same threat are allied for that round. All other alliances end.
+3. Allies cannot attack each other. Links to allies are not frontier, so they attract no reinforcements. If the faction's largest group touches only allies, its reinforcements are lost.
+4. Bots ally with each other automatically. A bot that qualifies under rule 2 offers the human an alliance, which starts when the human accepts. It then continues for as long as rule 2 holds.
+5. The human breaks an alliance by giving notice. The alliance ends after the round, and that bot makes no offer in the next round. The human therefore cannot break an alliance and attack in the same turn.
+6. A bot makes no offer in a round in which the human has attacked it.
+
+A faction without a threat has no allies. The strongest faction never has a threat, so universal peace is impossible. All factions start with equal armies, so the first round has no alliances.
+
+The factor 1.25 (`THREAT_FACTOR`) comes from simulations in which red uses the bots' attack rule, with 3,000 games for each value. Red's win rate when it accepts every offer, compared with none, was 33% and 18% at factor 1, 29% and 22% at 1.25, 26% and 23% at 1.5, and 24% and 23% at 2.
+
+The original passes the reinforcements of a group without a frontier to the next-largest group. This engine does not, so that hiding behind allies has a cost.
 
 ## Known differences from the original
 

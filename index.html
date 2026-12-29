@@ -18,7 +18,7 @@
 </head>
 <body>
   <header>
-    <div id="counts" role="group" aria-label="Nodes held by each faction"></div>
+    <button id="counts" type="button" aria-haspopup="dialog"></button>
   </header>
   <main><svg id="board" viewBox="0 0 600 700" role="group" aria-label="Network"></svg></main>
   <p id="status" role="status"></p>
@@ -38,13 +38,23 @@
     <button class="close primary" type="button">Resume</button>
   </dialog>
 
+  <dialog id="alliances" aria-labelledby="alliances-title">
+    <h2 id="alliances-title" tabindex="-1" autofocus>Alliances</h2>
+    <p id="your-threat"></p>
+    <div id="alliance-list"></div>
+    <p class="note">A faction fears its strongest neighbour if that neighbour has over 25% more armies. Neighbours who fear the same faction become allies. This is decided at the start of every round.</p>
+    <button class="close primary" type="button">Done</button>
+  </dialog>
+
   <dialog id="help" aria-labelledby="help-title">
     <h2 id="help-title" tabindex="-1" autofocus>How to play</h2>
     <p>You are <b class="red">red</b> and you move first. Hold <b>24 of the 30 nodes</b> to win. You lose if a bot gets there first, or if you have no nodes left.</p>
     <p><b>Attack.</b> Tap one of your nodes, then tap a linked enemy node. You can also drag between them. You need at least 2 armies, and you can attack as often as you like.</p>
     <p><b>Battle.</b> Coin flips remove one army at a time until the defender has none or the attacker has one. If you win, one army stays behind and the rest move in. If you lose, one army remains.</p>
-    <p><b>Reinforcements.</b> When you end your turn, you get one army for each node in your largest connected group. They are spread evenly over the nodes in that group that touch an enemy, so a short border grows faster.</p>
-    <p><b>Bots.</b> All four bots follow one fixed rule. Each of their nodes, strongest first, attacks its weakest neighbour if that neighbour is strictly weaker. After a capture, the army that moved attacks again. The bots treat you and each other the same, so leave them better targets than yourself.</p>
+    <p><b>Reinforcements.</b> When you end your turn, you get one army for each node in your largest connected group. They are spread evenly over the nodes in that group that touch an enemy, so a short frontier grows faster. Allies are not enemies: a group that touches only allies gets nothing.</p>
+    <p><b>Bots.</b> All four bots follow one fixed rule. Each of their nodes, strongest first, attacks its weakest enemy neighbour if that neighbour is strictly weaker. After a capture, the army that moved attacks again. The bots treat you and each other the same, so leave them better targets than yourself.</p>
+    <p><b>Alliances.</b> A faction fears its strongest neighbour, but only if that neighbour has over 25% more armies in total. At the start of a round, neighbours who fear the same faction become allies, and all other alliances end. Allies cannot attack each other. The strongest faction never has allies.</p>
+    <p>Bots ally with each other at once, but you choose: tap the faction bar at the top to accept an offer. To break an alliance you must give a round's notice, and that bot makes no offer in the next round. A bot also withdraws its offer if you attack it.</p>
     <p id="install-help"></p>
     <button class="close primary" type="button">Play</button>
   </dialog>

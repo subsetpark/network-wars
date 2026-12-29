@@ -1,7 +1,7 @@
 // Caches the whole app at install time so that it works offline. `npm run stamp`
 // sets VERSION to a hash of the listed files. A changed VERSION makes browsers
 // install the new files, which the next launch of the app then uses.
-const VERSION = '41268b0f7c5d';
+const VERSION = 'f9504989ac8c';
 const FILES = [
   './',
   './index.html',

@@ -4,7 +4,10 @@ import * as E from '../src/engine.js';
 
 // Builds a state from rows of text. Each cell is a faction letter and a
 // strength, such as "R3", or ".." for no node.
-function board(...rows) {
+// Without `alliances`, all factions are hostile, as in the original game.
+function board(...rows) { return build(rows, false); }
+function alliedBoard(...rows) { return build(rows, true); }
+function build(rows, alliances) {
   const cells = [], owner = [], army = [];
   rows.forEach((row, r) => row.trim().split(/\s+/).forEach((text, c) => {
     if (text === '..') return;
@@ -13,7 +16,10 @@ function board(...rows) {
     army.push(Number(text.slice(1)));
   }));
   const state = { seed: 1, cells, owner, army, streams: [1, 2, 3, 4, 5, 6], round: 1, winner: null, lost: false };
-  return { state, links: E.linksFor(cells) };
+  const links = E.linksFor(cells);
+  E.settleAlliances(state, links);
+  if (!alliances) state.allies = state.allies.map((row) => row.map(() => false));
+  return { state, links };
 }
 // Returns the exact probability that an attack captures the target.
 function captureOdds(a, d) {
@@ -147,6 +153,85 @@ test('24 nodes wins at once, and losing every node ends the game', () => {
   E.botAttacks(wiped.state, wiped.links, 1);
   assert.equal(wiped.state.lost, true);
   assert.equal(wiped.state.winner, null);
+});
+
+const human = E.HUMAN;
+// Green and yellow both fear purple, which is the strongest faction.
+const PACT = ['G5 Y1 R9 ..', 'P40 P1 P1 R1'];
+
+test('neighbours with the same threat ally; bots at once, the human by accepting', () => {
+  const { state, links } = alliedBoard(...PACT);
+  assert.deepEqual(state.threat, [4, 4, 4, null, null]);
+  assert.ok(E.isAllied(state, 1, 2));
+  assert.ok(!E.isAllied(state, 0, 2));
+  assert.ok(E.hasOffer(state, 2));
+  assert.ok(!E.hasOffer(state, 1), 'green is not a neighbour of red');
+  assert.throws(() => E.acceptOffer(state, 1));
+  E.acceptOffer(state, 2);
+  assert.throws(() => E.attack(state, links, 2, 1), 'red cannot attack its ally');
+  assert.equal(E.weakestEnemy(state, links, 0), 4, 'green ignores its weaker ally');
+});
+
+test('a neighbour is a threat only above 1.25 times the own strength', () => {
+  assert.equal(alliedBoard('R4 G5').state.threat[0], null);
+  assert.equal(alliedBoard('R4 G6').state.threat[0], 1);
+  // Red and green neither fear purple nor each other, so they are not allied.
+  const even = alliedBoard('R4 G4', 'P5 P0').state;
+  assert.ok(!even.bonds[0][1]);
+  assert.ok(!even.allies.flat().includes(true));
+});
+
+test('every faction starts equal, so round 1 has no alliances or offers', () => {
+  for (let seed = 0; seed < 200; seed++) assert.ok(!E.newGame(seed).bonds.flat().includes(true));
+});
+
+test('links to allies are not frontier', () => {
+  const { state, links } = alliedBoard(...PACT);
+  assert.deepEqual(Object.keys(E.reinforce(state, links, 1).added), ['0']);
+  const enclosed = board('R1 R1 Y1');
+  enclosed.state.allies[0][2] = enclosed.state.allies[2][0] = true;
+  assert.ok(E.isEnclosed(enclosed.state, enclosed.links, 0));
+  assert.deepEqual(E.reinforce(enclosed.state, enclosed.links, 0).added, {});
+});
+
+test('a break takes effect after the round and stops offers for one more round', () => {
+  const { state, links } = alliedBoard(...PACT);
+  E.acceptOffer(state, 2);
+  E.settleAlliances(state, links);
+  assert.ok(E.isAllied(state, 0, 2), 'the alliance continues without a new acceptance');
+  E.setNotice(state, 2, true);
+  assert.ok(!E.canAttack(state, links, 2, 1));
+  E.settleAlliances(state, links);
+  assert.ok(E.canAttack(state, links, 2, 1));
+  assert.ok(!E.hasOffer(state, 2));
+  E.settleAlliances(state, links);
+  assert.ok(E.hasOffer(state, 2));
+});
+
+test('attacking a bot withdraws its offer for the round', () => {
+  const { state, links } = alliedBoard('.. Y9 R9 ..', 'P40 P1 P1 R1');
+  assert.ok(E.hasOffer(state, 2));
+  E.attack(state, links, 1, 0);
+  assert.ok(!E.hasOffer(state, 2));
+});
+
+test('in full games, alliances are mutual, follow the rule, and never include the strongest faction', () => {
+  for (let seed = 0; seed < 300; seed++) {
+    const s = E.newGame(seed);
+    const links = E.linksFor(s.cells);
+    while (!E.isOver(s) && s.round < 300) {
+      for (const bot of [1, 2, 3, 4]) if (E.hasOffer(s, bot)) E.acceptOffer(s, bot);
+      const strength = E.FACTIONS.map((_, f) => s.army.reduce((sum, a, n) => sum + (s.owner[n] === f ? a : 0), 0));
+      assert.ok(!s.allies[strength.indexOf(Math.max(...strength))].includes(true));
+      s.allies.forEach((row, f) => row.forEach((allied, g) => {
+        assert.equal(allied, s.allies[g][f]);
+        assert.equal(allied, s.bonds[f][g]);
+        if (allied) assert.equal(s.threat[f], s.threat[g]);
+      }));
+      E.botAttacks(s, links, human);
+      if (!E.isOver(s)) for (const e of E.endTurn(s, links)) assert.notEqual(e.faction, e.defender);
+    }
+  }
 });
 
 test('full games finish, and red wins some and loses some when it plays like a bot', () => {

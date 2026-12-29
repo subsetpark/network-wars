@@ -1,6 +1,6 @@
 # Network Wars
 
-A web version of Jim Rutt's *Network Wars* for phones. It has no dependencies and no build step. [RULES.md](RULES.md) lists the rules, their sources and the known differences from the original.
+A web version of Jim Rutt's *Network Wars* for phones. It adds alliances to the original game: neighbours who fear the same faction do not attack each other. It has no dependencies and no build step. [RULES.md](RULES.md) lists the rules, their sources and the known differences from the original.
 
 - `src/engine.js`: rules, board generation and bots. It has no DOM access.
 - `src/ui.js`: SVG board, animation, input and dialogs.
