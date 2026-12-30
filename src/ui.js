@@ -9,8 +9,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const RADIUS = 36;
 
 // Milliseconds for each coin-flip step and for the pause after each event.
-const STEP_MS = 50;
-const PAUSE_MS = 190;
+const STEP_MS = 110;
+const PAUSE_MS = 420;
 
 const stats = { played: 0, won: 0, streak: 0, best: 0, ...load('stats', {}) };
 
@@ -25,10 +25,10 @@ let selected = null;
 let busy = false;
 let skipping = false;
 let wake = null;
-let lastBots = null; // The view and events of the last bot phase, for replay.
 let nodeEls = [];
 let linkEls = [];
 let changed = new Set();
+let offersShown = 0; // The last round in which the offers were shown.
 let deserters = []; // Bots whose alliance with the human ended by the rule.
 
 const BOTS = FACTIONS.map((_, f) => f).filter((f) => f !== HUMAN);
@@ -107,12 +107,8 @@ function draw({ active = busy ? null : HUMAN, fighting = [], grew = {} } = {}) {
     chip.className = `count${faction === active && !isOver(state) ? ' active' : ''}${count ? '' : ' out'}`;
     chip.style.setProperty('--c', `var(--f${faction})`);
     const relation = relationTo(faction);
-    const fears = view.threat[faction];
-    if (count && fears !== null) chip.style.setProperty('--fears', `var(--f${fears})`);
-    chip.setAttribute('aria-label', [
-      `${FACTIONS[faction]}: ${count} nodes`, count && fears !== null ? `fears ${FACTIONS[fears]}` : '', relation,
-    ].filter(Boolean).join(', '));
-    for (const [name, text] of [['number', count], ['fears', count && fears !== null ? 'fears' : ''], ['relation', relation]]) {
+    chip.setAttribute('aria-label', [`${FACTIONS[faction]}: ${count} nodes`, relation].filter(Boolean).join(', '));
+    for (const [name, text] of [['number', count], ['relation', relation]]) {
       const span = document.createElement('span');
       span.className = name;
       span.textContent = text;
@@ -122,7 +118,6 @@ function draw({ active = busy ? null : HUMAN, fighting = [], grew = {} } = {}) {
   }));
 
   $('end-button').textContent = busy ? 'Skip' : isOver(state) ? 'New game' : 'End turn';
-  $('replay-button').disabled = busy || !lastBots;
 }
 
 function drawArrow(from, to) {
@@ -141,7 +136,7 @@ function drawArrow(from, to) {
 function relationTo(faction) {
   if (faction === HUMAN) return 'You';
   if (isAllied(view, HUMAN, faction)) return view.notice[faction] ? 'Ending' : 'Ally';
-  return !busy && hasOffer(view, faction) ? 'Offer' : '';
+  return '';
 }
 
 const say = (text) => { $('status').textContent = text; };
@@ -150,12 +145,11 @@ function sayTurn() {
   if (state.lost) say(state.winner === null ? 'You have no nodes left.' : `${FACTIONS[state.winner]} took the network.`);
   else if (isOver(state)) say('You took the network.');
   else {
-    const offers = BOTS.filter((bot) => hasOffer(state, bot));
+    const offers = offeringBots();
     const parts = [`Round ${state.round}. Your turn.`];
     if (deserters.length) parts.push(`${names(deserters)} left your alliance.`);
     if (isEnclosed(state, links, HUMAN)) parts.push('Allies surround your largest group, so you get no reinforcements.');
     else if (offers.length) parts.push(`${names(offers)} ${offers.length > 1 ? 'offer' : 'offers'} an alliance.`);
-    else if (!deserters.length) parts.push(`${NODES_TO_WIN} nodes win.`);
     say(parts.join(' '));
   }
 }
@@ -269,20 +263,12 @@ async function humanEndTurn() {
   const events = endTurn(state, links);
   commit();
   selected = null;
-  lastBots = { before, events };
   deserters = isOver(state) ? [] : BOTS.filter((bot) =>
     before.allies[HUMAN][bot] && !before.notice[bot] && !state.allies[HUMAN][bot] && state.owner.includes(bot));
   changed = new Set(state.owner.flatMap((owner, n) => (owner === before.owner[n] ? [] : [n])));
   await animate(events);
   finishAction();
-}
-
-async function replayBots() {
-  selected = null;
-  view = structuredClone(lastBots.before);
-  await animate(lastBots.events);
-  draw();
-  sayTurn();
+  showOffers();
 }
 
 function begin(next, { isRanked = true, wasStarted = false } = {}) {
@@ -292,9 +278,9 @@ function begin(next, { isRanked = true, wasStarted = false } = {}) {
   ranked = isRanked;
   started = wasStarted;
   selected = null;
-  lastBots = null;
   changed = new Set();
   deserters = [];
+  offersShown = 0;
   persist();
   buildBoard();
   draw();
@@ -335,11 +321,24 @@ function showResult() {
   $('result').showModal();
 }
 
-// Shows each bot's threat and allies, and the action that the human can take.
+const offeringBots = () => BOTS.filter((bot) => hasOffer(state, bot));
+
+function openAlliances() {
+  drawAlliances();
+  $('alliances').showModal();
+}
+
+// Opens the alliances dialog once in each round that has an offer. If another
+// dialog is open, this waits until that dialog closes.
+function showOffers() {
+  if (busy || offersShown === state.round || !offeringBots().length) return;
+  if (document.querySelector('dialog[open]')) return;
+  offersShown = state.round;
+  openAlliances();
+}
+
+// Shows each bot's alliances and the action that the human can take.
 function drawAlliances() {
-  const threat = state.threat[HUMAN];
-  const armies = (f) => state.army.reduce((sum, army, node) => sum + (state.owner[node] === f ? army : 0), 0);
-  $('your-threat').textContent = `You have ${armies(HUMAN)} armies and fear ${threat === null ? 'nobody' : FACTIONS[threat].toLowerCase()}.`;
   $('alliance-list').replaceChildren(...BOTS.filter((bot) => state.owner.includes(bot)).map((bot) => {
     const row = document.createElement('div');
     row.className = 'faction';
@@ -347,13 +346,14 @@ function drawAlliances() {
     const text = document.createElement('p');
     const name = document.createElement('b');
     name.textContent = FACTIONS[bot];
+    const allied = isAllied(state, HUMAN, bot);
     const friends = BOTS.filter((other) => isAllied(state, bot, other));
-    const fears = state.threat[bot];
-    text.append(name, ` has ${armies(bot)} armies and fears ${fears === HUMAN ? 'you' : FACTIONS[fears]?.toLowerCase() ?? 'nobody'}.${friends.length ? ` Allied with ${names(friends).toLowerCase()}.` : ''}`);
+    let relation = 'is not your ally.';
+    if (allied) relation = state.notice[bot] ? 'is your ally until this round ends.' : 'is your ally.';
+    else if (hasOffer(state, bot)) relation = 'offers you an alliance.';
+    text.append(name, ` ${relation}${friends.length ? ` Allied with ${names(friends).toLowerCase()}.` : ''}`);
     row.append(text);
 
-    const allied = isAllied(state, HUMAN, bot);
-    if (allied) text.append(state.notice[bot] ? ' Your alliance ends after this round.' : ' Your ally.');
     const button = document.createElement('button');
     button.type = 'button';
     if (allied) button.textContent = state.notice[bot] ? 'Keep' : 'Break';
@@ -368,7 +368,8 @@ function drawAlliances() {
       view = snapshot();
       draw();
       sayTurn();
-      drawAlliances();
+      if (!allied && !offeringBots().length) closeDialogs();
+      else drawAlliances();
     };
     row.append(button);
     return row;
@@ -482,11 +483,9 @@ $('end-button').onclick = () => {
   else if (isOver(state)) startNew();
   else humanEndTurn();
 };
-$('replay-button').onclick = replayBots;
 $('counts').onclick = () => {
   if (busy || isOver(state)) return;
-  drawAlliances();
-  $('alliances').showModal();
+  openAlliances();
 };
 $('menu-button').onclick = () => {
   if (busy) skip();
@@ -499,6 +498,7 @@ $('new-button').onclick = () => leaveGame(startNew);
 $('next-button').onclick = () => { closeDialogs(); startNew(); };
 $('retry-button').onclick = () => { closeDialogs(); begin(newGame(state.seed), { isRanked: false }); };
 document.querySelectorAll('dialog .close').forEach((button) => { button.onclick = closeDialogs; });
+document.querySelectorAll('dialog').forEach((dialog) => { dialog.addEventListener('close', showOffers); });
 
 // -------------------------------------------------------------------- start
 
@@ -520,3 +520,4 @@ if (!load('seen-help', false)) {
   save('seen-help', true);
   if (!document.querySelector('dialog[open]')) $('help').showModal();
 }
+showOffers();

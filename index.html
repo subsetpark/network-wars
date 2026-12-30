@@ -24,7 +24,6 @@
   <p id="status" role="status"></p>
   <footer>
     <button id="menu-button" type="button">Menu</button>
-    <button id="replay-button" type="button">Replay</button>
     <button id="end-button" type="button" class="primary">End turn</button>
   </footer>
 
@@ -40,9 +39,7 @@
 
   <dialog id="alliances" aria-labelledby="alliances-title">
     <h2 id="alliances-title" tabindex="-1" autofocus>Alliances</h2>
-    <p id="your-threat"></p>
     <div id="alliance-list"></div>
-    <p class="note">A faction fears its strongest neighbour if that neighbour has over 25% more armies. Neighbours who fear the same faction become allies. This is decided at the start of every round.</p>
     <button class="close primary" type="button">Done</button>
   </dialog>
 
@@ -54,7 +51,7 @@
     <p><b>Reinforcements.</b> When you end your turn, you get one army for each node in your largest connected group. They are spread evenly over the nodes in that group that touch an enemy, so a short frontier grows faster. Allies are not enemies: a group that touches only allies gets nothing.</p>
     <p><b>Bots.</b> All four bots follow one fixed rule. Each of their nodes, strongest first, attacks its weakest enemy neighbour if that neighbour is strictly weaker. After a capture, the army that moved attacks again. The bots treat you and each other the same, so leave them better targets than yourself.</p>
     <p><b>Alliances.</b> A faction fears its strongest neighbour, but only if that neighbour has over 25% more armies in total. At the start of a round, neighbours who fear the same faction become allies, and all other alliances end. Allies cannot attack each other. The strongest faction never has allies.</p>
-    <p>Bots ally with each other at once, but you choose: tap the faction bar at the top to accept an offer. To break an alliance you must give a round's notice, and that bot makes no offer in the next round. A bot also withdraws its offer if you attack it.</p>
+    <p>Bots ally with each other at once, but you choose: offers appear at the start of your turn. Tap the faction bar at the top to see your alliances again. To break an alliance you must give a round's notice, and that bot makes no offer in the next round. A bot also withdraws its offer if you attack it.</p>
     <p id="install-help"></p>
     <button class="close primary" type="button">Play</button>
   </dialog>
@@ -63,8 +60,8 @@
     <h2 id="result-title"></h2>
     <p id="result-text"></p>
     <button id="next-button" type="button" class="primary">New game</button>
-    <button id="retry-button" type="button">Same board again</button>
-    <button class="close" type="button">Look at the board</button>
+    <button id="retry-button" type="button">Replay Board</button>
+    <button class="close" type="button">Return to Board</button>
   </dialog>
 
   <dialog id="confirm">
