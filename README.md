@@ -17,6 +17,8 @@ npm run stamp    # run after changing any app file, before deploying
 
 ## Deploying
 
-Upload the repository to any static host. HTTPS is required: browsers do not run service workers on plain HTTP, except on localhost. All paths are relative, so a subdirectory works.
+`npm run deploy` stamps `sw.js`, runs the tests, and uploads the app to Cloudflare Workers. It needs `wrangler`, logged in with `wrangler login`. `.assetsignore` limits the upload to the app's own files.
+
+Any other static host also works. HTTPS is required: browsers do not run service workers on plain HTTP, except on localhost. All paths are relative, so a subdirectory works.
 
 On iPhone, open the page in Safari and use Share, then Add to Home Screen. On Android, use Install app in the game's menu or the browser's menu.
